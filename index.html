@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mis Tareas Diarias</title>
+    
+    <!-- Tailwind CSS para los estilos -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: { extend: {} }
+        }
+    </script>
+
+    <!-- FontAwesome para los iconos -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- React y Babel para la lógica de la app -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        /* Ajuste para evitar conflictos de z-index en WordPress */
+        .wp-app-container { position: relative; z-index: 10; width: 100%; }
+    </style>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 transition-colors duration-200 m-0 p-0">
+    
+    <!-- Contenedor donde se montará la App -->
+    <div id="root" class="wp-app-container"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // --- UTILIDADES ---
+        const generateId = () => Math.random().toString(36).substr(2, 9);
+
+        const PRIORITIES = {
+          Alta: { label: 'Alta', color: 'bg-red-100 text-red-700 border-red-200 dark:bg-red-900/30 dark:text-red-400 dark:border-red-800' },
+          Media: { label: 'Media', color: 'bg-orange-100 text-orange-700 border-orange-200 dark:bg-orange-900/30 dark:text-orange-400 dark:border-orange-800' },
+          Baja: { label: 'Baja', color: 'bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-900/30 dark:text-blue-400 dark:border-blue-800' }
+        };
+
+        // --- COMPONENTE POMODORO ---
+        const PomodoroTimer = () => {
+          const [timeLeft, setTimeLeft] = useState(25 * 60);
+          const [isRunning, setIsRunning] = useState(false);
+          const [mode, setMode] = useState('work'); 
+          
+          const timerRef = useRef(null);
+
+          // Función para reproducir la alarma
+          const playAlarm = () => {
+            const audio = new Audio('https://actions.google.com/sounds/v1/alarms/beep_short.ogg');
+            audio.play().catch(error => console.log('El navegador bloqueó el audio automático', error));
+          };
+
+          useEffect(() => {
+            if (isRunning && timeLeft > 0) {
+              timerRef.current = setInterval(() => {
+                setTimeLeft((prev) => prev - 1);
+              }, 1000);
+            } else if (timeLeft === 0 && isRunning) {
+              setIsRunning(false);
+              clearInterval(timerRef.current);
+              playAlarm(); // Reproduce el sonido cuando llega a 0
+            }
+            return () => clearInterval(timerRef.current);
+          }, [isRunning, timeLeft]);
+
+          const toggleTimer = () => setIsRunning(!isRunning);
+          
+          const resetTimer = () => {
+            setIsRunning(false);
+            setTimeLeft(mode === 'work' ? 25 * 60 : 5 * 60);
+          };
+
+          const switchMode = (newMode) => {
+            setIsRunning(false);
+            setMode(newMode);
+            setTimeLeft(newMode === 'work' ? 25 * 60 : 5 * 60);
+          };
+
+          const minutes = Math.floor(timeLeft / 60);
+          const seconds = timeLeft % 60;
+
+          return (
+            <div className="bg-gradient-to-br from-red-500 to-red-600 dark:from-red-600 dark:to-red-800 rounded-3xl p-6 text-white shadow-xl shadow-red-500/20 relative overflow-hidden transition-all duration-300">
+              <div className="absolute -top-10 -right-10 w-32 h-32 bg-white opacity-10 rounded-full blur-2xl"></div>
+              <div className="absolute -bottom-10 -left-10 w-32 h-32 bg-black opacity-10 rounded-full blur-2xl"></div>
+
+              <div className="flex flex-col items-center relative z-10">
+                <div className={`mb-2 transition-transform duration-500 ${isRunning ? 'scale-110' : ''}`}>
+                  <i className={`fas fa-clock text-5xl ${isRunning && mode === 'work' ? 'animate-pulse' : ''}`}></i>
+                </div>
+                
+                <div className="flex space-x-2 mb-4 bg-red-700/30 p-1 rounded-full backdrop-blur-sm">
+                  <button 
+                    onClick={() => switchMode('work')}
+                    className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors ${mode === 'work' ? 'bg-white text-red-600 shadow-sm' : 'hover:bg-red-700/50'}`}
+                  >
+                    Pomodoro (25)
+                  </button>
+                  <button 
+                    onClick={() => switchMode('break')}
+                    className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors flex items-center space-x-1 ${mode === 'break' ? 'bg-white text-red-600 shadow-sm' : 'hover:bg-red-700/50'}`}
+                  >
+                    <i className="fas fa-coffee text-xs mr-1"></i> <span>Descanso (5)</span>
+                  </button>
+                </div>
+
+                <div className="text-6xl sm:text-7xl font-light tracking-tighter tabular-nums mb-6">
+                  {String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}
+                </div>
+
+                <div className="flex items-center space-x-4">
+                  <button 
+                    onClick={toggleTimer}
+                    className="w-14 h-14 bg-white text-red-600 rounded-full flex items-center justify-center shadow-lg hover:scale-105 transition-transform"
+                  >
+                    {isRunning ? <i className="fas fa-pause text-xl"></i> : <i className="fas fa-play text-xl ml-1"></i>}
+                  </button>
+                  <button 
+                    onClick={resetTimer}
+                    className="w-10 h-10 bg-red-400/30 hover:bg-red-400/50 rounded-full flex items-center justify-center backdrop-blur-sm transition-colors"
+                  >
+                    <i className="fas fa-undo"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        };
+
+        // --- APLICACIÓN PRINCIPAL ---
+        function App() {
+          const [darkMode, setDarkMode] = useState(false);
+          const [activeTab, setActiveTab] = useState('tasks');
+          
+          const [categories, setCategories] = useState([
+            { id: '1', name: 'Personal', color: 'bg-purple-100 text-purple-700' },
+            { id: '2', name: 'Trabajo', color: 'bg-blue-100 text-blue-700' }
+          ]);
+          
+          const [tasks, setTasks] = useState([
+            {
+              id: '101',
+              title: 'Revisar reporte mensual',
+              comments: 'Analizar los datos de ventas del mes pasado.',
+              priority: 'Alta',
+              categoryId: '2',
+              attachments: [],
+              scheduledDate: '',
+              status: 'pending'
+            }
+          ]);
+
+          const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
+          const [editingTask, setEditingTask] = useState(null);
+          const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+          const [editingCategory, setEditingCategory] = useState(null);
+
+          const [taskForm, setTaskForm] = useState({ title: '', comments: '', priority: 'Media', categoryId: '', attachments: [], scheduledDate: '' });
+          const [categoryForm, setCategoryForm] = useState({ name: '', color: 'bg-gray-100 text-gray-700' });
+
+          useEffect(() => {
+            if (darkMode) {
+              document.documentElement.classList.add('dark');
+            } else {
+              document.documentElement.classList.remove('dark');
+            }
+          }, [darkMode]);
+
+          const handleSaveTask = (e) => {
+            e.preventDefault();
+            if (!taskForm.title.trim()) return;
+            if (editingTask) {
+              setTasks(tasks.map(t => t.id === editingTask.id ? { ...t, ...taskForm } : t));
+            } else {
+              setTasks([{ id: generateId(), ...taskForm, status: 'pending' }, ...tasks]);
+            }
+            closeTaskModal();
+          };
+
+          const toggleTaskStatus = (id) => {
+            setTasks(tasks.map(t => {
+              if (t.id === id) {
+                return { ...t, status: t.status === 'pending' ? 'done' : 'pending' };
+              }
+              return t;
+            }));
+          };
+
+          const deleteTask = (id) => { setTasks(tasks.filter(t => t.id !== id)); };
+
+          const openTaskModal = (task = null) => {
+            if (task) {
+              setEditingTask(task);
+              setTaskForm(task);
+            } else {
+              setEditingTask(null);
+              setTaskForm({ title: '', comments: '', priority: 'Media', categoryId: categories[0]?.id || '', attachments: [], scheduledDate: '' });
+            }
+            setIsTaskModalOpen(true);
+          };
+
+          const closeTaskModal = () => { setIsTaskModalOpen(false); setEditingTask(null); };
+
+          const handleFileUpload = (e) => {
+            const files = Array.from(e.target.files).map(file => ({
+              id: generateId(),
+              name: file.name,
+              type: file.type,
+              size: (file.size / 1024 / 1024).toFixed(2) + ' MB'
+            }));
+            setTaskForm({ ...taskForm, attachments: [...taskForm.attachments, ...files] });
+          };
+
+          const removeAttachment = (id) => {
+            setTaskForm({ ...taskForm, attachments: taskForm.attachments.filter(a => a.id !== id) });
+          };
+
+          const getFileIcon = (type, name) => {
+            if (type.includes('image')) return <i className="fas fa-image text-blue-500"></i>;
+            if (type.includes('pdf') || name.endsWith('.pdf')) return <i className="fas fa-file-pdf text-red-500"></i>;
+            if (type.includes('spreadsheet') || name.endsWith('.xls') || name.endsWith('.xlsx')) return <i className="fas fa-file-excel text-green-500"></i>;
+            return <i className="fas fa-file text-gray-500"></i>;
+          };
+
+          const handleSaveCategory = (e) => {
+            e.preventDefault();
+            if (!categoryForm.name.trim()) return;
+            if (editingCategory) {
+              setCategories(categories.map(c => c.id === editingCategory.id ? { ...c, ...categoryForm } : c));
+            } else {
+              setCategories([...categories, { id: generateId(), ...categoryForm }]);
+            }
+            closeCategoryModal();
+          };
+
+          const deleteCategory = (id) => {
+            setCategories(categories.filter(c => c.id !== id));
+            setTasks(tasks.map(t => t.categoryId === id ? { ...t, categoryId: '' } : t));
+          };
+
+          const openCategoryModal = (cat = null) => {
+            if (cat) {
+              setEditingCategory(cat);
+              setCategoryForm(cat);
+            } else {
+              setEditingCategory(null);
+              setCategoryForm({ name: '', color: 'bg-gray-100 text-gray-700' });
+            }
+            setIsCategoryModalOpen(true);
+          };
+
+          const closeCategoryModal = () => { setIsCategoryModalOpen(false); setEditingCategory(null); };
+
+          const pendingTasks = tasks.filter(t => t.status === 'pending');
+          const doneTasks = tasks.filter(t => t.status === 'done');
+
+          return (
+            <div className={`min-h-[800px] w-full bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 font-sans transition-colors duration-200 pb-20 sm:pb-8 relative rounded-xl overflow-hidden shadow-sm`}>
+              
+              <header className="bg-white dark:bg-gray-800 shadow-sm sticky top-0 z-20">
+                <div className="max-w-3xl mx-auto px-4 py-4 flex justify-between items-center">
+                  <div className="flex items-center space-x-2">
+                    <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
+                      <i className="fas fa-tasks text-white"></i>
+                    </div>
+                    <h1 className="text-xl font-bold tracking-tight">Mis Tareas</h1>
+                  </div>
+                  <button 
+                    onClick={() => setDarkMode(!darkMode)}
+                    className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+                  >
+                    {darkMode ? <i className="fas fa-sun text-yellow-400 text-lg"></i> : <i className="fas fa-moon text-gray-500 text-lg"></i>}
+                  </button>
+                </div>
+              </header>
+
+              <main className="max-w-3xl mx-auto px-4 py-6 space-y-8">
+                <section>
+                  <PomodoroTimer />
+                </section>
+
+                <div className="flex space-x-1 bg-gray-200/50 dark:bg-gray-800/50 p-1 rounded-xl overflow-x-auto hide-scrollbar">
+                  <button 
+                    onClick={() => setActiveTab('tasks')}
+                    className={`flex-1 min-w-[100px] py-2 px-4 rounded-lg text-sm font-medium transition-all ${activeTab === 'tasks' ? 'bg-white dark:bg-gray-700 shadow-sm text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'}`}
+                  >
+                    Diarias ({pendingTasks.length})
+                  </button>
+                  <button 
+                    onClick={() => setActiveTab('done')}
+                    className={`flex-1 min-w-[100px] py-2 px-4 rounded-lg text-sm font-medium transition-all ${activeTab === 'done' ? 'bg-white dark:bg-gray-700 shadow-sm text-green-600 dark:text-green-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'}`}
+                  >
+                    Completadas
+                  </button>
+                  <button 
+                    onClick={() => setActiveTab('categories')}
+                    className={`flex-1 min-w-[100px] py-2 px-4 rounded-lg text-sm font-medium transition-all ${activeTab === 'categories' ? 'bg-white dark:bg-gray-700 shadow-sm text-purple-600 dark:text-purple-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'}`}
+                  >
+                    Categorías
+                  </button>
+                </div>
+                
+                {activeTab === 'tasks' && (
+                  <section className="space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-300">
+                    <div className="flex justify-between items-center mb-2">
+                      <h2 className="text-lg font-semibold text-gray-700 dark:text-gray-200">Para hoy</h2>
+                    </div>
+                    
+                    {pendingTasks.length === 0 ? (
+                      <div className="text-center py-12 bg-white dark:bg-gray-800 rounded-2xl border border-dashed border-gray-300 dark:border-gray-700">
+                        <i className="fas fa-tasks text-4xl text-gray-300 dark:text-gray-600 mb-4 block"></i>
+                        <p className="text-gray-500 dark:text-gray-400 font-medium">No tienes tareas pendientes.</p>
+                        <p className="text-sm text-gray-400 dark:text-gray-500 mt-1">¡Tómate un descanso o añade una nueva!</p>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {pendingTasks.map(task => {
+                          const category = categories.find(c => c.id === task.categoryId);
+                          return (
+                            <div key={task.id} className="bg-white dark:bg-gray-800 p-4 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700/50 hover:shadow-md transition-shadow group">
+                              <div className="flex items-start gap-3">
+                                <button onClick={() => toggleTaskStatus(task.id)} className="mt-0.5 flex-shrink-0 text-gray-300 hover:text-green-500 dark:text-gray-600 dark:hover:text-green-400 transition-colors">
+                                  <i className="far fa-circle text-2xl"></i>
+                                </button>
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-start justify-between gap-2">
+                                    <h3 className="font-semibold text-gray-900 dark:text-white truncate">{task.title}</h3>
+                                    <div className="flex items-center space-x-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                                      <button onClick={() => openTaskModal(task)} className="p-1.5 text-gray-400 hover:text-blue-500 dark:hover:text-blue-400 bg-gray-50 dark:bg-gray-700 rounded-lg">
+                                        <i className="fas fa-pen"></i>
+                                      </button>
+                                      <button onClick={() => deleteTask(task.id)} className="p-1.5 text-gray-400 hover:text-red-500 dark:hover:text-red-400 bg-gray-50 dark:bg-gray-700 rounded-lg">
+                                        <i className="fas fa-trash"></i>
+                                      </button>
+                                    </div>
+                                  </div>
+                                  
+                                  {task.comments && (
+                                    <p className="text-sm text-gray-500 dark:text-gray-400 mt-1 line-clamp-2">{task.comments}</p>
+                                  )}
+                                  
+                                  <div className="flex flex-wrap items-center gap-2 mt-3">
+                                    <span className={`text-xs px-2.5 py-1 rounded-md border font-medium ${PRIORITIES[task.priority].color}`}>
+                                      {task.priority}
+                                    </span>
+                                    {category && (
+                                      <span className={`text-xs px-2.5 py-1 rounded-md font-medium ${category.color}`}>
+                                        {category.name}
+                                      </span>
+                                    )}
+                                    {task.scheduledDate && (
+                                      <span className="flex items-center text-xs px-2.5 py-1 rounded-md border font-medium bg-gray-100 text-gray-700 border-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-700">
+                                        <i className="fas fa-calendar-alt mr-1"></i>
+                                        {new Date(task.scheduledDate).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute:'2-digit' })}
+                                      </span>
+                                    )}
+                                    {task.attachments?.length > 0 && (
+                                      <span className="flex items-center text-xs text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800/50 px-2 py-1 rounded-md">
+                                        <i className="fas fa-paperclip mr-1"></i> {task.attachments.length}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                    
+                    <button 
+                      onClick={() => openTaskModal()}
+                      className="absolute bottom-6 right-6 sm:bottom-10 sm:right-10 w-14 h-14 bg-blue-600 hover:bg-blue-700 text-white rounded-full shadow-lg shadow-blue-500/30 flex items-center justify-center hover:scale-105 transition-transform z-10"
+                    >
+                      <i className="fas fa-plus text-2xl"></i>
+                    </button>
+                  </section>
+                )}
+
+                {activeTab === 'done' && (
+                  <section className="space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-300">
+                    <div className="flex justify-between items-center mb-2">
+                      <h2 className="text-lg font-semibold text-gray-700 dark:text-gray-200">Completadas</h2>
+                    </div>
+                    
+                    {doneTasks.length === 0 ? (
+                      <div className="text-center py-10">
+                        <p className="text-gray-500 dark:text-gray-400">Aún no has completado tareas.</p>
+                      </div>
+                    ) : (
+                      <div className="space-y-2 opacity-75">
+                        {doneTasks.map(task => {
+                          const category = categories.find(c => c.id === task.categoryId);
+                          return (
+                            <div key={task.id} className="bg-gray-50 dark:bg-gray-800/50 p-3 rounded-xl flex items-center gap-3">
+                               <button onClick={() => toggleTaskStatus(task.id)} className="text-green-500 hover:text-gray-400 transition-colors">
+                                  <i className="fas fa-check-circle text-xl"></i>
+                                </button>
+                                <div className="flex-1 min-w-0">
+                                  <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400 line-through truncate">{task.title}</h3>
+                                </div>
+                                {category && <span className="text-xs text-gray-400">{category.name}</span>}
+                                <button onClick={() => deleteTask(task.id)} className="p-1 text-gray-400 hover:text-red-500">
+                                  <i className="fas fa-trash"></i>
+                                </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                {activeTab === 'categories' && (
+                  <section className="space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-300">
+                    <div className="flex justify-between items-center mb-2">
+                      <h2 className="text-lg font-semibold text-gray-700 dark:text-gray-200">Tus Categorías</h2>
+                      <button 
+                        onClick={() => openCategoryModal()}
+                        className="flex items-center space-x-1 text-sm text-blue-600 hover:text-blue-700 font-medium"
+                      >
+                        <i className="fas fa-plus mr-1"></i> <span>Añadir</span>
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {categories.map(cat => (
+                        <div key={cat.id} className="bg-white dark:bg-gray-800 p-4 rounded-xl border border-gray-100 dark:border-gray-700 flex justify-between items-center group shadow-sm">
+                          <div className="flex items-center space-x-3">
+                            <div className={`w-4 h-4 rounded-full ${cat.color.split(' ')[0]}`}></div>
+                            <span className="font-medium">{cat.name}</span>
+                          </div>
+                          <div className="flex space-x-2 opacity-100 sm:opacity-0 group-hover:opacity-100 transition-opacity">
+                            <button onClick={() => openCategoryModal(cat)} className="text-gray-400 hover:text-blue-500 p-1"><i className="fas fa-pen"></i></button>
+                            <button onClick={() => deleteCategory(cat.id)} className="text-gray-400 hover:text-red-500 p-1"><i className="fas fa-trash"></i></button>
+                          </div>
+                        </div>
+                      ))}
+                      {categories.length === 0 && (
+                         <p className="text-gray-500 dark:text-gray-400 text-center col-span-full py-6">No hay categorías. ¡Crea una!</p>
+                      )}
+                    </div>
+                  </section>
+                )}
+              </main>
+
+              {/* Modales */}
+              {isTaskModalOpen && (
+                <div className="absolute inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+                  <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl animate-in zoom-in-95 duration-200">
+                    <div className="sticky top-0 bg-white dark:bg-gray-800 border-b border-gray-100 dark:border-gray-700 p-4 px-6 flex justify-between items-center z-10">
+                      <h2 className="text-xl font-bold">{editingTask ? 'Editar Tarea' : 'Nueva Tarea'}</h2>
+                      <button type="button" onClick={closeTaskModal} className="p-2 bg-gray-100 dark:bg-gray-700 rounded-full hover:bg-gray-200 dark:hover:bg-gray-600"><i className="fas fa-times"></i></button>
+                    </div>
+                    
+                    <form onSubmit={handleSaveTask} className="p-6 space-y-5">
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Título</label>
+                        <input 
+                          type="text" required autoFocus
+                          value={taskForm.title} onChange={e => setTaskForm({...taskForm, title: e.target.value})}
+                          className="w-full p-3 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none dark:text-white"
+                          placeholder="Ej. Terminar informe de ventas"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Comentarios</label>
+                        <textarea 
+                          rows="3"
+                          value={taskForm.comments} onChange={e => setTaskForm({...taskForm, comments: e.target.value})}
+                          className="w-full p-3 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none dark:text-white resize-none"
+                        ></textarea>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="col-span-2">
+                          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Programar (Opcional)</label>
+                          <input 
+                            type="datetime-local" 
+                            value={taskForm.scheduledDate} onChange={e => setTaskForm({...taskForm, scheduledDate: e.target.value})}
+                            className="w-full p-3 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none dark:text-white"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Categoría</label>
+                          <div className="relative">
+                            <select 
+                              value={taskForm.categoryId} onChange={e => setTaskForm({...taskForm, categoryId: e.target.value})}
+                              className="w-full p-3 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl appearance-none outline-none focus:ring-2 focus:ring-blue-500 dark:text-white"
+                            >
+                              <option value="">Ninguna</option>
+                              {categories.map(c => (
+                                <option key={c.id} value={c.id}>{c.name}</option>
+                              ))}
+                            </select>
+                            <i className="fas fa-chevron-down absolute right-4 top-4 text-gray-400 pointer-events-none"></i>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Prioridad</label>
+                          <div className="relative">
+                            <select 
+                              value={taskForm.priority} onChange={e => setTaskForm({...taskForm, priority: e.target.value})}
+                              className={`w-full p-3 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl appearance-none outline-none focus:ring-2 focus:ring-blue-500 ${PRIORITIES[taskForm.priority].color.split(' ')[1]}`}
+                            >
+                              <option value="Alta">Alta</option>
+                              <option value="Media">Media</option>
+                              <option value="Baja">Baja</option>
+                            </select>
+                            <i className="fas fa-chevron-down absolute right-4 top-4 text-gray-400 pointer-events-none"></i>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Adjuntos</label>
+                        <div className="border-2 border-dashed border-gray-200 dark:border-gray-700 rounded-xl p-4 text-center hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors relative cursor-pointer">
+                          <input 
+                            type="file" multiple 
+                            accept=".pdf,.doc,.docx,.xls,.xlsx,image/*"
+                            onChange={handleFileUpload}
+                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" 
+                          />
+                          <i className="fas fa-paperclip text-2xl mx-auto text-gray-400 mb-2 block"></i>
+                          <p className="text-sm text-gray-500 dark:text-gray-400">Toca para añadir PDF, Doc, Xls, Imágenes</p>
+                        </div>
+                        
+                        {taskForm.attachments.length > 0 && (
+                          <div className="mt-3 space-y-2">
+                            {taskForm.attachments.map(file => (
+                              <div key={file.id} className="flex items-center justify-between p-2 bg-gray-50 dark:bg-gray-900 rounded-lg border border-gray-100 dark:border-gray-700">
+                                <div className="flex items-center space-x-3 overflow-hidden">
+                                  {getFileIcon(file.type, file.name)}
+                                  <span className="text-sm truncate text-gray-700 dark:text-gray-300 max-w-[200px]">{file.name}</span>
+                                </div>
+                                <button type="button" onClick={() => removeAttachment(file.id)} className="text-gray-400 hover:text-red-500 p-1">
+                                  <i className="fas fa-times"></i>
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="pt-4 border-t border-gray-100 dark:border-gray-700 flex justify-end gap-3">
+                        <button type="button" onClick={closeTaskModal} className="px-5 py-2.5 rounded-xl font-medium text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700 transition-colors">Cancelar</button>
+                        <button type="submit" className="px-5 py-2.5 rounded-xl font-medium bg-blue-600 text-white hover:bg-blue-700 transition-colors">Guardar Tarea</button>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+              )}
+
+              {isCategoryModalOpen && (
+                <div className="absolute inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+                  <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-sm shadow-2xl animate-in zoom-in-95 duration-200">
+                     <div className="p-4 px-6 flex justify-between items-center border-b border-gray-100 dark:border-gray-700">
+                      <h2 className="text-xl font-bold">{editingCategory ? 'Editar Categoría' : 'Nueva Categoría'}</h2>
+                      <button type="button" onClick={closeCategoryModal} className="p-2 bg-gray-100 dark:bg-gray-700 rounded-full hover:bg-gray-200"><i className="fas fa-times"></i></button>
+                    </div>
+                    
+                    <form onSubmit={handleSaveCategory} className="p-6 space-y-5">
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Nombre</label>
+                        <input 
+                          type="text" required autoFocus
+                          value={categoryForm.name} onChange={e => setCategoryForm({...categoryForm, name: e.target.value})}
+                          className="w-full p-3 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-purple-500 outline-none dark:text-white"
+                          placeholder="Ej. Proyectos"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Color</label>
+                        <div className="flex flex-wrap gap-2">
+                          {[
+                            'bg-red-100 text-red-700', 'bg-orange-100 text-orange-700', 
+                            'bg-yellow-100 text-yellow-700', 'bg-green-100 text-green-700', 
+                            'bg-blue-100 text-blue-700', 'bg-purple-100 text-purple-700',
+                            'bg-pink-100 text-pink-700', 'bg-gray-100 text-gray-700'
+                          ].map(color => (
+                            <button
+                              key={color} type="button"
+                              onClick={() => setCategoryForm({...categoryForm, color})}
+                              className={`w-10 h-10 rounded-full flex items-center justify-center border-2 transition-all ${color.split(' ')[0]} ${categoryForm.color === color ? 'border-gray-900 dark:border-white scale-110' : 'border-transparent'}`}
+                            >
+                              {categoryForm.color === color && <i className={`fas fa-check ${color.split(' ')[1]}`}></i>}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                       <div className="pt-4 flex justify-end gap-3">
+                        <button type="submit" className="w-full py-3 rounded-xl font-medium bg-gray-900 dark:bg-white text-white dark:text-gray-900 hover:opacity-90 transition-opacity">
+                          Guardar
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
